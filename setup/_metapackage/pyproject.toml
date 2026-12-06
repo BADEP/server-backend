@@ -1,0 +1,13 @@
+[project]
+name = "odoo-addons-oca-server-backend"
+version = "20.0.20261203.1"
+dependencies = [
+    "odoo-addon-base_external_dbsource==20.0.*",
+    "odoo-addon-base_external_dbsource_mysql==20.0.*",
+    "odoo-addon-base_user_role==20.0.*",
+]
+classifiers=[
+    "Programming Language :: Python",
+    "Framework :: Odoo",
+    "Framework :: Odoo :: 20.0",
+]
