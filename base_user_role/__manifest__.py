@@ -13,6 +13,7 @@
     "website": "https://github.com/OCA/server-backend",
     "depends": ["base"],
     "data": [
+        "security/ir.access.csv",
         "data/ir_cron.xml",
         "data/ir_module_category.xml",
         "wizards/role_add_users_wizard_views.xml",
@@ -21,7 +22,6 @@
         "views/group.xml",
         "wizards/create_from_user.xml",
         "wizards/wizard_groups_into_role.xml",
-        "security/ir.access.csv",
     ],
     "installable": True,
 }

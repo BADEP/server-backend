@@ -34,7 +34,7 @@ class BaseExternalDbsource(models.Model):
     _name = "base.external.dbsource"
     _description = "External Database Sources"
 
-    CONNECTORS = [("postgresql", "PostgreSQL")]  # noqa: RUF012
+    CONNECTORS = [("postgresql", "PostgreSQL")]
     # This is appended to the conn string if pass declared but not detected.
     # Children should declare PWD_STRING_CONNECTOR (such as PWD_STRING_FBD)
     #   to allow for override.
@@ -72,7 +72,7 @@ class BaseExternalDbsource(models.Model):
         help="If a connector is missing from the list, check the server "
         "log to confirm that the required components were detected.",
     )
-    _current_table_by_id = {}  # noqa: RUF012
+    _current_table_by_id = {}
 
     def change_table(self, name):
         """Change the table that is used for CRUD operations"""
@@ -84,18 +84,19 @@ class BaseExternalDbsource(models.Model):
         self.ensure_one()
         return self._current_table_by_id.get(self.id)
 
-    @api.depends("conn_string", "password")
+    @api.depends("conn_string", "password", "connector")
     def _compute_conn_string_full(self):
         for record in self:
+            conn_string = record.conn_string or ""
             if record.password:
-                if "%s" not in record.conn_string:
+                if "%s" not in conn_string:
                     pwd_string = getattr(
                         record,
                         f"PWD_STRING_{record.connector.upper()}",
                         record.PWD_STRING,
                     )
-                    record.conn_string += pwd_string
-                record.conn_string_full = record.conn_string % record.password
+                    conn_string += pwd_string
+                record.conn_string_full = conn_string % record.password
             else:
                 record.conn_string_full = record.conn_string
 
@@ -120,8 +121,8 @@ class BaseExternalDbsource(models.Model):
         """
 
         method = self._get_adapter_method("connection_open")
+        connection = method()
         try:
-            connection = method()
             yield connection
         finally:
             try:
@@ -168,7 +169,8 @@ class BaseExternalDbsource(models.Model):
 
         if metadata:
             return {"cols": cols, "rows": rows}
-        return rows
+        else:
+            return rows
 
     def connection_test(self):
         """It tests the connection

@@ -4,6 +4,24 @@ from odoo import api, fields, models
 class ResGroups(models.Model):
     _inherit = "res.groups"
 
+    @api.model
+    def _get_light_group_xmlids(self):
+        """Treat role groups as light groups.
+
+        Role groups are created dynamically and therefore do not have a
+        declarative XML ID.  Odoo's helper creates stable custom XML IDs for
+        such groups so they can be included in the regular-group calculation.
+        """
+        xmlids = super()._get_light_group_xmlids()
+        role_groups = (
+            self.env["res.users.role"].sudo().search([], limit=None).mapped("group_id")
+        )
+        role_group_xmlids = role_groups.get_external_id()
+        return (
+            *xmlids,
+            *(role_group_xmlids[group.id] or str(group.id) for group in role_groups),
+        )
+
     view_access = fields.Many2many(
         groups="base.group_system",
     )

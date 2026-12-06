@@ -1,18 +1,16 @@
 # Copyright 2014 ABF OSIELL <http://osiell.com>
 # License LGPL-3.0 or later (http://www.gnu.org/licenses/lgpl).
-import ast
 import logging
 
 from odoo import api, fields, models
 from odoo.api import SUPERUSER_ID
-from odoo.fields import Domain
 
 _logger = logging.getLogger(__name__)
 
 
 class ResUsersRole(models.Model):
     _name = "res.users.role"
-    _inherits = {"res.groups": "group_id"}  # noqa: RUF012
+    _inherits = {"res.groups": "group_id"}
     _description = "User Role"
     _order = "sequence,name"
 
@@ -33,17 +31,6 @@ class ResUsersRole(models.Model):
         compute="_compute_role_user_ids",
         search="_search_role_user_ids",
     )
-    # Odoo 20 merged ir.model.access and ir.rule into ir.access: the
-    # accesses of the implied groups without a domain play the role of the
-    # former access rights, those with a domain the one of the former
-    # (group) record rules.
-    rule_ids = fields.Many2many(
-        comodel_name="ir.access",
-        compute="_compute_rule_ids",
-        string="Record Rules",
-        required=False,
-    )
-    rules_count = fields.Integer(compute="_compute_rule_ids")
     model_access_ids = fields.Many2many(
         comodel_name="ir.access",
         compute="_compute_model_access_ids",
@@ -70,35 +57,11 @@ class ResUsersRole(models.Model):
     def _search_role_user_ids(self, operator, value):
         return [("line_ids.user_id", operator, value)]
 
-    @api.model
-    def _is_access_unrestricted(self, access):
-        """Return whether the ir.access applies to all records of its model
-        (former ir.model.access) rather than to a domain (former ir.rule).
-        Same evaluation as ``ir.access._get_all_access()``."""
-        domain = (access.domain or "").strip()
-        if not domain:
-            return True
-        try:
-            return Domain(ast.literal_eval(domain)).is_true()
-        except ValueError:
-            # domain depends on the evaluation context (user, company_ids...)
-            return False
-
-    @api.depends("implied_ids", "implied_ids.access_ids.domain")
+    @api.depends("implied_ids", "implied_ids.access_ids")
     def _compute_model_access_ids(self):
         for rec in self:
-            rec.model_access_ids = rec.implied_ids.access_ids.filtered(
-                self._is_access_unrestricted
-            )
+            rec.model_access_ids = rec.implied_ids.access_ids
             rec.model_access_count = len(rec.model_access_ids)
-
-    @api.depends("implied_ids", "implied_ids.access_ids.domain")
-    def _compute_rule_ids(self):
-        for rec in self:
-            rec.rule_ids = rec.implied_ids.access_ids.filtered(
-                lambda access: not self._is_access_unrestricted(access)
-            )
-            rec.rules_count = len(rec.rule_ids)
 
     @api.model
     def _bypass_rules(self):
@@ -111,6 +74,7 @@ class ResUsersRole(models.Model):
     def create(self, vals_list):
         model = (self.sudo() if self._bypass_rules() else self).browse()
         new_records = super(ResUsersRole, model).create(vals_list)
+        self.env["res.groups"]._apply_group_regular()
         new_records.update_users()
         return new_records
 
@@ -135,6 +99,7 @@ class ResUsersRole(models.Model):
     def unlink(self):
         users = self.mapped("role_user_ids")
         res = super().unlink()
+        self.env["res.groups"]._apply_group_regular()
         users.set_groups_from_roles(force=True)
         return res
 
@@ -160,12 +125,6 @@ class ResUsersRole(models.Model):
                 break
             roles.update_users()
             offset += batch
-
-    def show_rule_ids(self):
-        action = self.env["ir.actions.actions"]._for_xml_id("base.ir_access_action")
-        action["name"] = self.env._("Record Rules")
-        action["domain"] = [("id", "in", self.rule_ids.ids)]
-        return action
 
     def show_model_access_ids(self):
         action = self.env["ir.actions.actions"]._for_xml_id("base.ir_access_action")
@@ -202,7 +161,7 @@ class ResUsersRoleLine(models.Model):
 
     @api.depends("date_from", "date_to")
     def _compute_is_enabled(self):
-        today = fields.Date.today()
+        today = fields.Date.context_today(self)
         for role_line in self:
             role_line.is_enabled = True
             if role_line.date_from:

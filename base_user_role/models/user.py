@@ -16,6 +16,15 @@ class ResUsers(models.Model):
 
     show_alert = fields.Boolean(compute="_compute_show_alert")
 
+    has_role_lines = fields.Boolean(
+        compute="_compute_has_role_lines", compute_sudo=True
+    )
+
+    @api.depends("role_line_ids")
+    def _compute_has_role_lines(self):
+        for user in self:
+            user.has_role_lines = bool(user.role_line_ids)
+
     @api.depends("role_line_ids")
     def _compute_show_alert(self):
         for user in self:
@@ -39,7 +48,7 @@ class ResUsers(models.Model):
         apply to new users.
         """
         default_roles = self.env["res.users.role"].search([("is_default", "=", True)])
-        return [fields.Command.create({"role_id": r.id}) for r in default_roles]
+        return [fields.Command.create({"role_id": role.id}) for role in default_roles]
 
     @api.depends("role_line_ids.role_id")
     def _compute_user_role_ids(self):
@@ -89,6 +98,11 @@ class ResUsers(models.Model):
             for role_line in user._get_enabled_roles():
                 role = role_line.role_id
                 group_ids.update(role_groups[role])
+            # Self-writable groups are the user's own to set: excluding them
+            # from the user's side only keeps the sync from taking them away,
+            # while a role implying one would still hand it back on every
+            # write, silently overriding the user's choice.
+            group_ids.difference_update(self_writable_group_ids)
             # Preserve admin only if dropping it would leave zero administrators
             admin_group = self.env.ref("base.group_system", raise_if_not_found=False)
             if (
